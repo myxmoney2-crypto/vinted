@@ -1,0 +1,1324 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vinted Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f0f0f;
+      --surface: #1a1a1a;
+      --surface2: #222222;
+      --accent: #7c3aed;
+      --accent-light: #a78bfa;
+      --silver: #c0c0c0;
+      --text: #f5f5f5;
+      --text2: #888888;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --border: #2a2a2a;
+      --border-accent: #3d2a6b;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* ── LAYOUT ── */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      height: 56px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+    .topbar-logo {
+      font-family: 'Space Mono', monospace;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .topbar-logo span.dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    .topbar-actions { display: flex; gap: 8px; align-items: center; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .btn:hover { border-color: var(--accent); background: var(--border-accent); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: #6d28d9; border-color: #6d28d9; }
+    .btn-sm { padding: 4px 10px; font-size: 12px; }
+
+    .main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── CHAT ── */
+    .chat-panel {
+      width: 35%;
+      min-width: 320px;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .chat-header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .chat-header .live-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .chat-messages::-webkit-scrollbar { width: 4px; }
+    .chat-messages::-webkit-scrollbar-track { background: transparent; }
+    .chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .msg {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-width: 88%;
+    }
+    .msg.user { align-self: flex-end; align-items: flex-end; }
+    .msg.assistant { align-self: flex-start; align-items: flex-start; }
+    .msg-bubble {
+      padding: 10px 13px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+    .msg.user .msg-bubble {
+      background: var(--accent);
+      color: #fff;
+      border-bottom-right-radius: 3px;
+    }
+    .msg.assistant .msg-bubble {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-bottom-left-radius: 3px;
+    }
+    .msg-label {
+      font-size: 10px;
+      color: var(--text2);
+      font-family: 'Space Mono', monospace;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+    .chat-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      gap: 12px;
+      color: var(--text2);
+      text-align: center;
+      padding: 32px;
+    }
+    .chat-empty .icon { font-size: 32px; opacity: .4; }
+    .chat-empty p { font-size: 13px; line-height: 1.6; }
+    .chat-empty em { color: var(--accent-light); font-style: normal; }
+    .chat-input-area {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+    }
+    .chat-input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      resize: none;
+      outline: none;
+      min-height: 40px;
+      max-height: 120px;
+      transition: border-color .15s;
+    }
+    .chat-input:focus { border-color: var(--accent); }
+    .chat-input::placeholder { color: var(--text2); }
+    .chat-send {
+      width: 38px; height: 38px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      transition: background .15s;
+      flex-shrink: 0;
+    }
+    .chat-send:hover { background: #6d28d9; }
+    .chat-send:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* ── DASHBOARD ── */
+    .dash-panel {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .dash-panel::-webkit-scrollbar { width: 4px; }
+    .dash-panel::-webkit-scrollbar-track { background: transparent; }
+    .dash-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* ── STAT CARDS ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 12px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color .2s;
+    }
+    .stat-card:hover { border-color: var(--border-accent); }
+    .stat-label {
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--text2);
+    }
+    .stat-val {
+      font-family: 'Space Mono', monospace;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -1px;
+    }
+    .stat-val.green { color: var(--success); }
+    .stat-val.purple { color: var(--accent-light); }
+
+    /* ── SECTION ── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--text2);
+    }
+    .filters {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .filter-btn {
+      padding: 4px 10px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text2);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all .15s;
+      font-family: 'Inter', sans-serif;
+    }
+    .filter-btn.active, .filter-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent-light);
+      background: var(--border-accent);
+    }
+
+    /* ── TABLE ── */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    thead th {
+      padding: 10px 14px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      color: var(--text2);
+      background: var(--surface2);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody tr {
+      border-bottom: 1px solid var(--border);
+      transition: background .12s;
+    }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--surface2); }
+    tbody td {
+      padding: 10px 14px;
+      font-size: 13px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    td.mono { font-family: 'Space Mono', monospace; font-size: 12px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .4px;
+    }
+    .badge-stock { background: rgba(124,58,237,.2); color: var(--accent-light); border: 1px solid rgba(124,58,237,.3); }
+    .badge-vendu { background: rgba(34,197,94,.15); color: var(--success); border: 1px solid rgba(34,197,94,.25); }
+    .marge-pos { color: var(--success); }
+    .marge-neg { color: var(--danger); }
+    .marge-med { color: #f59e0b; }
+    .table-empty {
+      padding: 48px;
+      text-align: center;
+      color: var(--text2);
+    }
+    .table-empty .icon { font-size: 36px; margin-bottom: 12px; opacity: .3; }
+    .table-empty p { font-size: 14px; }
+    .table-empty em { color: var(--accent-light); font-style: normal; }
+
+    /* ── STATS AVANCÉES ── */
+    .advanced-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .adv-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .adv-card-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--text2);
+      margin-bottom: 16px;
+    }
+    .adv-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .adv-row:last-child { border-bottom: none; }
+    .adv-row .label { color: var(--text2); }
+    .adv-row .val { font-family: 'Space Mono', monospace; font-size: 12px; color: var(--text); }
+    .adv-row .val.green { color: var(--success); }
+    canvas { max-width: 100%; }
+
+    /* ── MODALE ── */
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.75);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+    .overlay.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 520px;
+      max-width: 95vw;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 28px;
+    }
+    .modal::-webkit-scrollbar { width: 4px; }
+    .modal::-webkit-scrollbar-thumb { background: var(--border); }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 22px;
+    }
+    .modal-title {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .modal-close {
+      background: none;
+      border: none;
+      color: var(--text2);
+      font-size: 20px;
+      cursor: pointer;
+      padding: 4px;
+      line-height: 1;
+      border-radius: 4px;
+      transition: color .15s;
+    }
+    .modal-close:hover { color: var(--text); }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-group label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: var(--text2);
+    }
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      outline: none;
+      transition: border-color .15s;
+    }
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus { border-color: var(--accent); }
+    .form-group select option { background: var(--surface2); }
+    .form-group textarea { resize: vertical; min-height: 70px; }
+    .modal-footer {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ── TYPING INDICATOR ── */
+    .typing {
+      display: flex;
+      gap: 4px;
+      padding: 10px 13px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      border-bottom-left-radius: 3px;
+      width: fit-content;
+    }
+    .typing span {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--text2);
+      animation: bounce .8s infinite;
+    }
+    .typing span:nth-child(2) { animation-delay: .15s; }
+    .typing span:nth-child(3) { animation-delay: .3s; }
+    @keyframes bounce {
+      0%,80%,100% { transform: translateY(0); }
+      40% { transform: translateY(-5px); }
+    }
+
+    /* scrollbar global */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="topbar-logo">
+      <span class="dot"></span>
+      VINTED TRACKER
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-primary" id="btnAdd">+ Ajouter</button>
+      <button class="btn" id="btnExport">↓ Exporter</button>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- CHAT -->
+    <div class="chat-panel">
+      <div class="chat-header">
+        <span class="live-dot"></span>
+        Claude · Assistant Vinted
+      </div>
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-empty" id="chatEmpty">
+          <div class="icon">💬</div>
+          <p>Parle-moi de tes achats et ventes.<br/>
+          Ex. <em>"j'ai acheté un sac Céline à 90€, je le mets à 280€"</em><br/>
+          ou <em>"j'ai vendu la ceinture Hermès à 185€"</em></p>
+        </div>
+      </div>
+      <div class="chat-input-area">
+        <textarea class="chat-input" id="chatInput" placeholder="Dis-moi ce que tu as acheté ou vendu..." rows="1"></textarea>
+        <button class="chat-send" id="chatSend" title="Envoyer">➤</button>
+      </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <div class="dash-panel">
+
+      <!-- STATS CARDS -->
+      <div>
+        <div class="section-header">
+          <div class="section-title">Vue globale</div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">CA vendu</div>
+            <div class="stat-val green" id="statCA">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Marge totale</div>
+            <div class="stat-val green" id="statMarge">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Multi. moyen</div>
+            <div class="stat-val purple" id="statMulti">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Délai moyen</div>
+            <div class="stat-val" id="statDelai">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">En stock</div>
+            <div class="stat-val purple" id="statStock">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Vendus</div>
+            <div class="stat-val green" id="statVendus">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TABLE ARTICLES -->
+      <div>
+        <div class="section-header">
+          <div class="section-title">Articles</div>
+          <div class="filters" id="filterGroup">
+            <button class="filter-btn active" data-filter="all">Tous</button>
+            <button class="filter-btn" data-filter="en stock">En stock</button>
+            <button class="filter-btn" data-filter="vendu">Vendus</button>
+          </div>
+        </div>
+        <div id="filterCompteWrap" style="margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap;"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Article</th>
+                <th>Marque</th>
+                <th>Compte</th>
+                <th>Achat</th>
+                <th>Mise en vente</th>
+                <th>Vendu</th>
+                <th>Marge €</th>
+                <th>Marge %</th>
+                <th>x Multi</th>
+                <th>Délai</th>
+                <th>Statut</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+          <div id="tableEmpty" class="table-empty" style="display:none;">
+            <div class="icon">📦</div>
+            <p>Aucun article ici.<br/>Utilise le chat ou <em>+ Ajouter</em> pour commencer.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- STATS AVANCÉES -->
+      <div>
+        <div class="section-header">
+          <div class="section-title">Analyse</div>
+        </div>
+        <div class="advanced-grid">
+          <div class="adv-card">
+            <div class="adv-card-title">Meilleures marges par marque</div>
+            <div id="statsByBrand"></div>
+          </div>
+          <div class="adv-card">
+            <div class="adv-card-title">Délai moyen par catégorie</div>
+            <div id="statsByCategorie"></div>
+          </div>
+          <div class="adv-card">
+            <div class="adv-card-title">Top 5 articles les plus rentables</div>
+            <div id="top5"></div>
+          </div>
+          <div class="adv-card">
+            <div class="adv-card-title">CA mensuel</div>
+            <canvas id="caChart" height="160"></canvas>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- MODALE AJOUT / EDIT -->
+<div class="overlay" id="articleOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle">Ajouter un article</div>
+      <button class="modal-close" id="modalCloseBtn">✕</button>
+    </div>
+    <div class="form-grid">
+      <input type="hidden" id="editId" />
+      <div class="form-group full">
+        <label>Nom de l'article *</label>
+        <input type="text" id="fNom" placeholder="Ex: Sac Demi-Lune Céline" />
+      </div>
+      <div class="form-group">
+        <label>Marque</label>
+        <input type="text" id="fMarque" placeholder="Ex: Céline, Hermès…" />
+      </div>
+      <div class="form-group">
+        <label>Catégorie</label>
+        <select id="fCategorie">
+          <option value="">— Choisir —</option>
+          <option>Sac</option>
+          <option>Ceinture</option>
+          <option>Claquettes</option>
+          <option>Accessoire</option>
+          <option>Autre</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Compte Vinted</label>
+        <input type="text" id="fCompte" placeholder="@moncompte" />
+      </div>
+      <div class="form-group">
+        <label>Statut</label>
+        <select id="fStatut">
+          <option value="en stock">En stock</option>
+          <option value="vendu">Vendu</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Prix d'achat (€) *</label>
+        <input type="number" id="fAchat" placeholder="0.00" step="0.01" min="0" />
+      </div>
+      <div class="form-group">
+        <label>Prix mise en vente (€)</label>
+        <input type="number" id="fMiseVente" placeholder="0.00" step="0.01" min="0" />
+      </div>
+      <div class="form-group">
+        <label>Prix vendu (€)</label>
+        <input type="number" id="fVendu" placeholder="0.00" step="0.01" min="0" />
+      </div>
+      <div class="form-group">
+        <label>Date d'achat</label>
+        <input type="date" id="fDateAchat" />
+      </div>
+      <div class="form-group">
+        <label>Date de vente</label>
+        <input type="date" id="fDateVente" />
+      </div>
+      <div class="form-group">
+        <label>Délai de vente (jours)</label>
+        <input type="number" id="fDelai" placeholder="Auto-calculé" min="0" />
+      </div>
+      <div class="form-group full">
+        <label>Notes</label>
+        <textarea id="fNotes" placeholder="État, défauts, provenance…"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" id="modalCancelBtn">Annuler</button>
+      <button class="btn btn-primary" id="modalSaveBtn">Sauvegarder</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── CONFIG ──────────────────────────────────────────────────────────────────
+const SUPABASE_URL = 'https://gcfqwyyzbepwjgywbmnk.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdjZnF3eXl6YmVwd2pneXdibW5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE0NjkyOTgsImV4cCI6MjA5NzA0NTI5OH0.4QN4yfLODJy-tyx7A72vyLW2do7HO6Y1fNc7ZWiiclU';
+const ANTHROPIC_KEY = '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';
+
+// ── DB API (fetch REST direct — pas de SDK Safari-incompatible) ──────────────
+const dbApi = async (method, table, body = null, filters = '') => {
+  const url = `${SUPABASE_URL}/rest/v1/${table}${filters}`;
+  const headers = {
+    'apikey': SUPABASE_KEY,
+    'Authorization': `Bearer ${SUPABASE_KEY}`,
+    'Content-Type': 'application/json',
+    'Prefer': method === 'POST' ? 'return=representation' : (method === 'PATCH' ? 'return=representation' : '')
+  };
+  const res = await fetch(url, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : null
+  });
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`DB error ${res.status}: ${err}`);
+  }
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+};
+
+// ── ÉTAT ────────────────────────────────────────────────────────────────────
+let allArticles = [];
+let currentFilter = 'all';
+let currentCompteFilter = '';
+let caChartInstance = null;
+
+// ── CALCULS ──────────────────────────────────────────────────────────────────
+const calcMargeEur = a => (a.prix_vendu != null && a.prix_achat != null)
+  ? a.prix_vendu - a.prix_achat : null;
+const calcMargePct = a => {
+  if (a.prix_vendu == null || a.prix_achat == null || a.prix_achat === 0) return null;
+  return ((a.prix_vendu - a.prix_achat) / a.prix_achat) * 100;
+};
+const calcMulti = a => {
+  if (a.prix_vendu == null || a.prix_achat == null || a.prix_achat === 0) return null;
+  return a.prix_vendu / a.prix_achat;
+};
+
+const fmt = (n, dec = 0) => n == null ? '—' : Number(n).toFixed(dec);
+const fmtEur = (n) => n == null ? '—' : `${Number(n) >= 0 ? '+' : ''}${fmt(n, 0)}€`;
+const fmtEurAbs = (n) => n == null ? '—' : `${fmt(n, 0)}€`;
+
+// ── FETCH & REFRESH ──────────────────────────────────────────────────────────
+const fetchArticles = async () => {
+  try {
+    const data = await dbApi('GET', 'articles', null, '?order=created_at.desc');
+    allArticles = data || [];
+  } catch (e) {
+    console.error('fetchArticles:', e);
+    allArticles = [];
+  }
+  renderDashboard();
+};
+
+// ── DASHBOARD ────────────────────────────────────────────────────────────────
+const renderDashboard = () => {
+  renderStats();
+  renderCompteFilters();
+  renderTable();
+  renderAdvanced();
+};
+
+const renderStats = () => {
+  const vendus = allArticles.filter(a => a.statut === 'vendu');
+  const enStock = allArticles.filter(a => a.statut !== 'vendu');
+
+  const ca = vendus.reduce((s, a) => s + (a.prix_vendu || 0), 0);
+  const marge = vendus.reduce((s, a) => s + (calcMargeEur(a) || 0), 0);
+  const multis = vendus.map(calcMulti).filter(v => v != null);
+  const multiMoyen = multis.length ? multis.reduce((s,v) => s+v, 0) / multis.length : null;
+  const delais = vendus.map(a => a.delai_vente_jours).filter(v => v != null);
+  const delaiMoyen = delais.length ? delais.reduce((s,v) => s+v, 0) / delais.length : null;
+
+  document.getElementById('statCA').textContent = vendus.length ? `${fmt(ca)}€` : '—';
+  document.getElementById('statMarge').textContent = vendus.length ? `+${fmt(marge)}€` : '—';
+  document.getElementById('statMulti').textContent = multiMoyen != null ? `×${fmt(multiMoyen, 2)}` : '—';
+  document.getElementById('statDelai').textContent = delaiMoyen != null ? `${fmt(delaiMoyen, 0)}j` : '—';
+  document.getElementById('statStock').textContent = enStock.length;
+  document.getElementById('statVendus').textContent = vendus.length;
+};
+
+const renderCompteFilters = () => {
+  const comptes = [...new Set(allArticles.map(a => a.compte).filter(Boolean))];
+  const wrap = document.getElementById('filterCompteWrap');
+  wrap.innerHTML = '';
+  if (!comptes.length) return;
+  const all = document.createElement('button');
+  all.className = 'filter-btn' + (!currentCompteFilter ? ' active' : '');
+  all.textContent = 'Tous les comptes';
+  all.addEventListener('click', () => { currentCompteFilter = ''; renderCompteFilters(); renderTable(); });
+  wrap.appendChild(all);
+  comptes.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'filter-btn' + (currentCompteFilter === c ? ' active' : '');
+    btn.textContent = c;
+    btn.addEventListener('click', () => { currentCompteFilter = c; renderCompteFilters(); renderTable(); });
+    wrap.appendChild(btn);
+  });
+};
+
+const renderTable = () => {
+  let data = allArticles;
+  if (currentFilter !== 'all') data = data.filter(a => a.statut === currentFilter);
+  if (currentCompteFilter) data = data.filter(a => a.compte === currentCompteFilter);
+
+  const tbody = document.getElementById('tableBody');
+  const empty = document.getElementById('tableEmpty');
+  tbody.innerHTML = '';
+
+  if (!data.length) {
+    empty.style.display = '';
+    return;
+  }
+  empty.style.display = 'none';
+
+  data.forEach(a => {
+    const margeE = calcMargeEur(a);
+    const margeP = calcMargePct(a);
+    const multi = calcMulti(a);
+
+    const margeClass = margeE == null ? '' : margeE >= 0 ? (margeE > 50 ? 'marge-pos' : 'marge-med') : 'marge-neg';
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escHtml(a.nom)}</td>
+      <td>${escHtml(a.marque || '—')}</td>
+      <td>${escHtml(a.compte || '—')}</td>
+      <td class="mono">${fmtEurAbs(a.prix_achat)}</td>
+      <td class="mono">${fmtEurAbs(a.prix_mise_en_vente)}</td>
+      <td class="mono">${fmtEurAbs(a.prix_vendu)}</td>
+      <td class="mono ${margeClass}">${margeE != null ? `${margeE>=0?'+':''}${fmt(margeE)}€` : '—'}</td>
+      <td class="mono ${margeClass}">${margeP != null ? `${margeP>=0?'+':''}${fmt(margeP,1)}%` : '—'}</td>
+      <td class="mono">${multi != null ? `×${fmt(multi,2)}` : '—'}</td>
+      <td class="mono">${a.delai_vente_jours != null ? `${a.delai_vente_jours}j` : '—'}</td>
+      <td><span class="badge ${a.statut === 'vendu' ? 'badge-vendu' : 'badge-stock'}">${a.statut}</span></td>
+      <td><button class="btn btn-sm edit-btn" data-id="${a.id}">Modifier</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // Boutons modifier — event listeners isolés
+  tbody.querySelectorAll('.edit-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = btn.getAttribute('data-id');
+      const article = allArticles.find(a => a.id === id);
+      if (article) openEditModal(article);
+    });
+  });
+};
+
+const renderAdvanced = () => {
+  const vendus = allArticles.filter(a => a.statut === 'vendu');
+
+  // Marques
+  const byBrand = {};
+  vendus.forEach(a => {
+    if (!a.marque) return;
+    if (!byBrand[a.marque]) byBrand[a.marque] = { total: 0, count: 0 };
+    const m = calcMargeEur(a);
+    if (m != null) { byBrand[a.marque].total += m; byBrand[a.marque].count++; }
+  });
+  const brandsSorted = Object.entries(byBrand).sort((a,b) => b[1].total - a[1].total).slice(0,6);
+  const brandEl = document.getElementById('statsByBrand');
+  if (!brandsSorted.length) {
+    brandEl.innerHTML = '<div class="adv-row"><span class="label">Aucune donnée</span></div>';
+  } else {
+    brandEl.innerHTML = brandsSorted.map(([marque, d]) =>
+      `<div class="adv-row"><span class="label">${escHtml(marque)}</span><span class="val green">+${fmt(d.total)}€ (${d.count} vente${d.count>1?'s':''})</span></div>`
+    ).join('');
+  }
+
+  // Catégories délai
+  const byCat = {};
+  vendus.forEach(a => {
+    if (!a.categorie || a.delai_vente_jours == null) return;
+    if (!byCat[a.categorie]) byCat[a.categorie] = { total: 0, count: 0 };
+    byCat[a.categorie].total += a.delai_vente_jours;
+    byCat[a.categorie].count++;
+  });
+  const catEl = document.getElementById('statsByCategorie');
+  const cats = Object.entries(byCat).sort((a,b) => a[1].total/a[1].count - b[1].total/b[1].count);
+  if (!cats.length) {
+    catEl.innerHTML = '<div class="adv-row"><span class="label">Aucune donnée</span></div>';
+  } else {
+    catEl.innerHTML = cats.map(([cat, d]) =>
+      `<div class="adv-row"><span class="label">${escHtml(cat)}</span><span class="val">${fmt(d.total/d.count,0)}j en moy.</span></div>`
+    ).join('');
+  }
+
+  // Top 5 rentables
+  const top5 = [...vendus]
+    .filter(a => calcMargeEur(a) != null)
+    .sort((a,b) => calcMargeEur(b) - calcMargeEur(a))
+    .slice(0,5);
+  const top5El = document.getElementById('top5');
+  if (!top5.length) {
+    top5El.innerHTML = '<div class="adv-row"><span class="label">Aucune donnée</span></div>';
+  } else {
+    top5El.innerHTML = top5.map((a, i) =>
+      `<div class="adv-row">
+        <span class="label">#${i+1} ${escHtml(a.nom)}</span>
+        <span class="val green">+${fmt(calcMargeEur(a))}€</span>
+      </div>`
+    ).join('');
+  }
+
+  // CA mensuel
+  const byMonth = {};
+  vendus.forEach(a => {
+    if (!a.date_vente) return;
+    const key = a.date_vente.substring(0, 7);
+    byMonth[key] = (byMonth[key] || 0) + (a.prix_vendu || 0);
+  });
+  const months = Object.keys(byMonth).sort();
+  const ctx = document.getElementById('caChart');
+  if (caChartInstance) { caChartInstance.destroy(); caChartInstance = null; }
+  if (months.length) {
+    caChartInstance = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: months.map(m => {
+          const [y, mo] = m.split('-');
+          return `${['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'][parseInt(mo)-1]} ${y}`;
+        }),
+        datasets: [{
+          label: 'CA (€)',
+          data: months.map(m => byMonth[m]),
+          backgroundColor: 'rgba(124,58,237,0.6)',
+          borderColor: 'rgba(124,58,237,1)',
+          borderWidth: 1,
+          borderRadius: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: ctx => `${ctx.parsed.y}€` } }
+        },
+        scales: {
+          x: { ticks: { color: '#888', font: { size: 11 } }, grid: { color: '#2a2a2a' } },
+          y: { ticks: { color: '#888', font: { size: 11 }, callback: v => `${v}€` }, grid: { color: '#2a2a2a' } }
+        }
+      }
+    });
+  } else {
+    ctx.getContext('2d').clearRect(0,0,ctx.width,ctx.height);
+  }
+};
+
+// ── CHAT ─────────────────────────────────────────────────────────────────────
+const chatMessages = document.getElementById('chatMessages');
+const chatEmpty = document.getElementById('chatEmpty');
+const chatInput = document.getElementById('chatInput');
+const chatSend = document.getElementById('chatSend');
+
+const appendMsg = (role, text) => {
+  chatEmpty.style.display = 'none';
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = `
+    <div class="msg-label">${role === 'user' ? 'Toi' : 'Claude'}</div>
+    <div class="msg-bubble">${escHtml(text)}</div>
+  `;
+  chatMessages.appendChild(div);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  return div;
+};
+
+const showTyping = () => {
+  chatEmpty.style.display = 'none';
+  const div = document.createElement('div');
+  div.className = 'msg assistant';
+  div.id = 'typingIndicator';
+  div.innerHTML = `
+    <div class="msg-label">Claude</div>
+    <div class="typing"><span></span><span></span><span></span></div>
+  `;
+  chatMessages.appendChild(div);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+};
+
+const removeTyping = () => {
+  const t = document.getElementById('typingIndicator');
+  if (t) t.remove();
+};
+
+const sendMessage = async () => {
+  const text = chatInput.value.trim();
+  if (!text) return;
+  chatInput.value = '';
+  chatInput.style.height = '';
+  chatSend.disabled = true;
+
+  appendMsg('user', text);
+  showTyping();
+
+  // Récupère l'historique BDD complet pour contexte
+  let historique = 'Aucun article en base pour le moment.';
+  if (allArticles.length) {
+    historique = allArticles.map(a => {
+      const me = calcMargeEur(a);
+      const mp = calcMargePct(a);
+      const mx = calcMulti(a);
+      return `- [${a.id}] ${a.nom} | ${a.marque || '?'} | ${a.categorie || '?'} | @${a.compte || '?'} | Achat: ${a.prix_achat}€ | MeV: ${a.prix_mise_en_vente||'?'}€ | Vendu: ${a.prix_vendu||'?'}€ | Marge: ${me!=null?me+'€':'?'} (${mp!=null?mp.toFixed(1)+'%':'?'}) | x${mx!=null?mx.toFixed(2):'?'} | Délai: ${a.delai_vente_jours||'?'}j | Statut: ${a.statut}`;
+    }).join('\n');
+  }
+
+  const systemPrompt = `Tu es le comptable et conseiller de revente Vinted de l'utilisateur. Tu gères un stock d'accessoires luxe/premium femme (sacs, ceintures, claquettes — marques type Hermès, Céline, Longchamp, Miu Miu).
+
+Règle de marge cible : x3 minimum sur le prix d'achat.
+
+Quand l'utilisateur te parle d'un achat ou d'une vente, tu extrais les informations et tu réponds avec un JSON d'action + un message conseil.
+
+Format de réponse OBLIGATOIRE (toujours ce format exact, rien d'autre que le JSON) :
+{
+  "action": "add_article" | "update_article" | "none",
+  "data": { ... champs de l'article ... },
+  "message": "ton message conseil en français, direct et chill"
+}
+
+Pour "add_article", data contient : nom, marque, categorie, compte, prix_achat, prix_mise_en_vente, date_achat, notes
+Pour "update_article", data contient : id (obligatoire, l'UUID de l'article), + les champs à mettre à jour (prix_vendu, date_vente, delai_vente_jours, statut: "vendu")
+Pour "none", data est null et message est ta réponse/analyse
+
+Quand l'utilisateur ajoute un nouvel article, compare avec l'historique et conseille :
+- Est-ce que le prix de vente visé est cohérent avec ce que tu as déjà vendu dans cette catégorie ?
+- Quel est le délai moyen de vente pour ce type d'article ?
+- Est-ce que la marge x3 est respectée ?
+
+Sois direct, court, utile. Pas de blabla. Parle comme un ami qui connaît le marché. Réponds UNIQUEMENT en JSON valide, aucun texte avant ou après.
+
+Voici l'historique complet des articles :
+${historique}`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': ANTHROPIC_KEY,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 1000,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: text }]
+      })
+    });
+
+    const json = await res.json();
+    removeTyping();
+
+    if (!res.ok) {
+      throw new Error(json.error?.message || `API error ${res.status}`);
+    }
+
+    const rawText = json.content?.[0]?.text || '';
+    let parsed;
+    try {
+      // Strip possible markdown fences
+      const clean = rawText.replace(/```json|```/g, '').trim();
+      parsed = JSON.parse(clean);
+    } catch {
+      appendMsg('assistant', rawText || 'Désolé, je n\'ai pas pu traiter ta demande.');
+      chatSend.disabled = false;
+      return;
+    }
+
+    // Exécute l'action BDD
+    if (parsed.action === 'add_article' && parsed.data) {
+      try {
+        // Auto-calcul délai si les deux dates sont dispo
+        const d = parsed.data;
+        if (d.date_achat && d.date_vente && !d.delai_vente_jours) {
+          const diff = (new Date(d.date_vente) - new Date(d.date_achat)) / (1000*60*60*24);
+          if (diff >= 0) d.delai_vente_jours = Math.round(diff);
+        }
+        if (!d.statut) d.statut = d.prix_vendu ? 'vendu' : 'en stock';
+        await dbApi('POST', 'articles', d);
+        await fetchArticles();
+      } catch (e) {
+        console.error('add_article error:', e);
+      }
+    } else if (parsed.action === 'update_article' && parsed.data?.id) {
+      try {
+        const { id, ...fields } = parsed.data;
+        // Auto-calcul délai si date_achat et date_vente connus
+        const article = allArticles.find(a => a.id === id);
+        if (article && fields.date_vente && article.date_achat && !fields.delai_vente_jours) {
+          const diff = (new Date(fields.date_vente) - new Date(article.date_achat)) / (1000*60*60*24);
+          if (diff >= 0) fields.delai_vente_jours = Math.round(diff);
+        }
+        if (fields.prix_vendu && !fields.statut) fields.statut = 'vendu';
+        await dbApi('PATCH', 'articles', fields, `?id=eq.${id}`);
+        await fetchArticles();
+      } catch (e) {
+        console.error('update_article error:', e);
+      }
+    }
+
+    appendMsg('assistant', parsed.message || '');
+
+  } catch (e) {
+    removeTyping();
+    appendMsg('assistant', `⚠️ Erreur : ${e.message}`);
+  }
+
+  chatSend.disabled = false;
+};
+
+chatSend.addEventListener('click', sendMessage);
+chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+chatInput.addEventListener('input', () => {
+  chatInput.style.height = 'auto';
+  chatInput.style.height = Math.min(chatInput.scrollHeight, 120) + 'px';
+});
+
+// ── FILTRES TABLE ─────────────────────────────────────────────────────────────
+document.getElementById('filterGroup').addEventListener('click', (e) => {
+  const btn = e.target.closest('.filter-btn');
+  if (!btn) return;
+  document.querySelectorAll('#filterGroup .filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentFilter = btn.getAttribute('data-filter');
+  renderTable();
+});
+
+// ── MODALE ───────────────────────────────────────────────────────────────────
+const overlay = document.getElementById('articleOverlay');
+const modalTitle = document.getElementById('modalTitle');
+
+const openAddModal = () => {
+  modalTitle.textContent = 'Ajouter un article';
+  document.getElementById('editId').value = '';
+  document.getElementById('fNom').value = '';
+  document.getElementById('fMarque').value = '';
+  document.getElementById('fCategorie').value = '';
+  document.getElementById('fCompte').value = '';
+  document.getElementById('fStatut').value = 'en stock';
+  document.getElementById('fAchat').value = '';
+  document.getElementById('fMiseVente').value = '';
+  document.getElementById('fVendu').value = '';
+  document.getElementById('fDateAchat').value = '';
+  document.getElementById('fDateVente').value = '';
+  document.getElementById('fDelai').value = '';
+  document.getElementById('fNotes').value = '';
+  overlay.classList.add('open');
+};
+
+const openEditModal = (article) => {
+  modalTitle.textContent = 'Modifier l\'article';
+  document.getElementById('editId').value = article.id;
+  document.getElementById('fNom').value = article.nom || '';
+  document.getElementById('fMarque').value = article.marque || '';
+  document.getElementById('fCategorie').value = article.categorie || '';
+  document.getElementById('fCompte').value = article.compte || '';
+  document.getElementById('fStatut').value = article.statut || 'en stock';
+  document.getElementById('fAchat').value = article.prix_achat || '';
+  document.getElementById('fMiseVente').value = article.prix_mise_en_vente || '';
+  document.getElementById('fVendu').value = article.prix_vendu || '';
+  document.getElementById('fDateAchat').value = article.date_achat || '';
+  document.getElementById('fDateVente').value = article.date_vente || '';
+  document.getElementById('fDelai').value = article.delai_vente_jours || '';
+  document.getElementById('fNotes').value = article.notes || '';
+  overlay.classList.add('open');
+};
+
+const closeModal = () => overlay.classList.remove('open');
+
+document.getElementById('btnAdd').addEventListener('click', openAddModal);
+document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+overlay.addEventListener('click', (e) => { if (e.target === overlay) closeModal(); });
+
+document.getElementById('modalSaveBtn').addEventListener('click', async () => {
+  const id = document.getElementById('editId').value;
+  const nom = document.getElementById('fNom').value.trim();
+  const prixAchat = parseFloat(document.getElementById('fAchat').value);
+
+  if (!nom) { alert('Le nom est obligatoire.'); return; }
+  if (isNaN(prixAchat)) { alert('Le prix d\'achat est obligatoire.'); return; }
+
+  const dateAchat = document.getElementById('fDateAchat').value || null;
+  const dateVente = document.getElementById('fDateVente').value || null;
+  const prixVendu = parseFloat(document.getElementById('fVendu').value) || null;
+  const prixMeV = parseFloat(document.getElementById('fMiseVente').value) || null;
+  let delai = parseInt(document.getElementById('fDelai').value) || null;
+
+  // Auto-calcul délai
+  if (!delai && dateAchat && dateVente) {
+    const diff = (new Date(dateVente) - new Date(dateAchat)) / (1000*60*60*24);
+    if (diff >= 0) delai = Math.round(diff);
+  }
+
+  const statut = document.getElementById('fStatut').value || 'en stock';
+
+  const payload = {
+    nom,
+    marque: document.getElementById('fMarque').value.trim() || null,
+    categorie: document.getElementById('fCategorie').value || null,
+    compte: document.getElementById('fCompte').value.trim() || null,
+    statut,
+    prix_achat: prixAchat,
+    prix_mise_en_vente: prixMeV,
+    prix_vendu: prixVendu,
+    date_achat: dateAchat,
+    date_vente: dateVente,
+    delai_vente_jours: delai,
+    notes: document.getElementById('fNotes').value.trim() || null
+  };
+
+  try {
+    if (id) {
+      await dbApi('PATCH', 'articles', payload, `?id=eq.${id}`);
+    } else {
+      await dbApi('POST', 'articles', payload);
+    }
+    closeModal();
+    await fetchArticles();
+  } catch (e) {
+    alert(`Erreur lors de la sauvegarde : ${e.message}`);
+  }
+});
+
+// ── EXPORT EXCEL ─────────────────────────────────────────────────────────────
+document.getElementById('btnExport').addEventListener('click', () => {
+  if (!allArticles.length) { alert('Aucun article à exporter.'); return; }
+
+  const rows = allArticles.map(a => ({
+    'Nom': a.nom,
+    'Marque': a.marque || '',
+    'Catégorie': a.categorie || '',
+    'Compte': a.compte || '',
+    'Statut': a.statut,
+    'Prix achat (€)': a.prix_achat,
+    'Prix mise en vente (€)': a.prix_mise_en_vente || '',
+    'Prix vendu (€)': a.prix_vendu || '',
+    'Marge (€)': calcMargeEur(a) != null ? calcMargeEur(a) : '',
+    'Marge (%)': calcMargePct(a) != null ? +calcMargePct(a).toFixed(2) : '',
+    'Multiplicateur': calcMulti(a) != null ? +calcMulti(a).toFixed(2) : '',
+    'Délai vente (jours)': a.delai_vente_jours || '',
+    'Date achat': a.date_achat || '',
+    'Date vente': a.date_vente || '',
+    'Notes': a.notes || ''
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Articles');
+  XLSX.writeFile(wb, `vinted-tracker-${new Date().toISOString().split('T')[0]}.xlsx`);
+});
+
+// ── UTILS ─────────────────────────────────────────────────────────────────────
+const escHtml = str => {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+};
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+fetchArticles();
+</script>
+</body>
+</html>
